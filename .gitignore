@@ -1,0 +1,10 @@
+# machine-specific: ScotBen's data directory and run settings
+LocalPreferences.toml
+Manifest.toml
+*.jl.cov
+*.jl.*.cov
+*.jl.mem
+.~lock*
+# written into the working directory when Typst output is built
+input.typ
+output.pdf
