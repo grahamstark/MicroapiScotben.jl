@@ -15,13 +15,13 @@ Brought over from MicrosimAPIv1's `scotben-functions.jl`, with three changes:
     taxbands :: Vector{Float64} & (edit=(; label="Thresholds", min=0.0, agroup="Scottish Income Tax", unit="£s pa", prec=0 ))
     nirates :: Vector{Float64} & (edit=(; label="Rates", min=0.0, max=100.0, agroup="Employee National Insurance", unit="%", prec=2))
     nibands :: Vector{Float64} & (edit=(; label="Bands", min=0.0, agroup="Employee National Insurance", unit="£s pw", prec=2))
-    taxallowance :: Float64  & (edit=(; label="Income Tax Allowance", min=0.0, unit="£s pa", prec=0))
-    child_benefit :: Float64 & (edit=(; label="Child Benefit (1st Child)", min=0.0, unit="£s pw", prec=2))
-    pension :: Float64 & (edit=(; label="New State Pension", min=0.0, unit="£s pw", prec=2))
-    scottish_child_payment :: Float64 & (edit=(; label="Scottish Child Payment (Per Child)", min=0.0, unit="£s pw", prec=2))
-    scp_age :: Int & (edit=(; label="Scottish Child Payment Maximum Age", min=0, max=18, unit="Years", prec=2))
-    uc_single :: Float64 & (edit=(; label="Universal Credit: Allowance for Single Person", min=0.0, unit="£s pm", prec=2))
-    uc_taper :: Float64 & (edit=(; label="Universal Credit: Withdrawal Rate", min=0.0, max=100.0, unit="%", prec=2))
+    taxallowance :: Float64  & (edit=(; label="Income Tax Allowance", min=0.0, agroup="Scottish Income Tax", unit="£s pa", prec=0))
+    scottish_child_payment :: Float64 & (edit=(; label="Scottish Child Payment (Per Child)", min=0.0, agroup="Scottish Benefits", unit="£s pw", prec=2))
+    scp_age :: Int & (edit=(; label="Scottish Child Payment Maximum Age", min=0, max=18, agroup="Scottish Benefits", unit="Years", prec=0))
+    child_benefit :: Float64 & (edit=(; label="Child Benefit (1st Child)", min=0.0, agroup="Reserved Benefits", unit="£s pw", prec=2))
+    pension :: Float64 & (edit=(; label="New State Pension", min=0.0, agroup="Reserved Benefits", unit="£s pw", prec=2))
+    uc_single :: Float64 & (edit=(; label="Universal Credit: Allowance for Single Person", min=0.0, agroup="Reserved Benefits", unit="£s pm", prec=2))
+    uc_taper :: Float64 & (edit=(; label="Universal Credit: Withdrawal Rate", min=0.0, max=100.0, agroup="Reserved Benefits", unit="%", prec=2))
 end
 
 @tags mutable struct UBIParams
@@ -30,7 +30,7 @@ end
     taxbands :: Vector{Float64} & (edit=(; label="Thresholds", min=0.0, agroup="Scottish Income Tax", unit="£s pa", prec=0 ))
     nirates :: Vector{Float64} & (edit=(; label="Rates", min=0.0, max=100.0, agroup="Employee National Insurance", unit="%", prec=2))
     nibands :: Vector{Float64} & (edit=(; label="Bands", min=0.0, agroup="Employee National Insurance", unit="£s pw", prec=2))
-    taxallowance :: Float64  & (edit=(; label="Income Tax Allowance", min=0.0, unit="£s pa", prec=0))
+    taxallowance :: Float64  & (edit=(; label="Income Tax Allowance", min=0.0, agroup="Scottish Income Tax", unit="£s pa", prec=0))
 
     adult_amount :: Float64 & (edit=(; label="UBI: Amount Per Adult", min=0.0, unit="£s pw", prec=2))
     child_amount :: Float64 & (edit=(; label="UBI: Amount Per Child", min=0.0, unit="£s pw", prec=2))
@@ -84,10 +84,10 @@ function map_full_to_simple( sys :: TaxBenefitSystem )::SimpleParams
         nr,
         nb,
         sys.it.personal_allowance,
-        sys.nmt_bens.child_benefit.first_child,
-        sys.nmt_bens.pensions.new_state_pension,
         sys.scottish_child_payment.amounts[1],
         sys.scottish_child_payment.maximum_ages[1],
+        sys.nmt_bens.child_benefit.first_child,
+        sys.nmt_bens.pensions.new_state_pension,
         sys.uc.age_25_and_over,
         sys.uc.taper )
 end

@@ -21,6 +21,12 @@ end
     opaque :: Vector{TestChild} & (edit=(; label="Not representable"))
 end
 
+@tags mutable struct TestSplit
+    first :: Float64 & (edit=(; label="First", agroup="A"))
+    middle :: Float64 & (edit=(; label="Middle"))
+    last :: Float64 & (edit=(; label="Last", agroup="A"))
+end
+
 newpage() = TestPage( [20.0, 40.0, 45.0], [30000.0, 125000.0], 12570.0, 16, false, tt_keep,
                       Set([tt_keep, tt_halve]), Dict(:S1=>1.5, :S2=>2.5), TestChild( 10.0 ), [TestChild( 1.0 )] )
 
@@ -48,6 +54,11 @@ const TEST_RULES = Dict( "" => [MicroapiJSON( "kind"=>"length", "keys"=>["bands"
     @test d["enums"]["TestTreatment"]["values"] == [Dict("value"=>v) for v in ["tt_keep", "tt_abolish", "tt_halve"]]
     @test d["x-unsupported"] == ["opaque"]
     @test length( d["rules"] ) == 2
+    # a group collects all its fields, even ones that aren't next to each other, and sits
+    # where its first field is
+    d2 = describe_struct( TestSplit( 1.0, 2.0, 3.0 ); subsystem="TestSplit" )
+    @test [get( i, "group", get( i, "key", nothing )) for i in d2["items"]] == ["a", "middle"]
+    @test [i["key"] for i in d2["items"][1]["items"]] == ["first", "last"]
     # untagged structs get labels made from field names
     @test describe_struct( TestChild( 1.0 ); subsystem="x.child" )["text"]["label"] == "Child"
 end
@@ -95,7 +106,10 @@ end
     @test keys_ == sort( ["rates", "rates", "age", "treatment", "included", "by_code.S9", "child.amount", "surplus"] )
     @test sort( [e["index"] for e in errors if e["key"] == "rates"] ) == [1, 2]
 
-    # rules run once the fields themselves are valid
+    # rules are checked too, even when some fields are wrong, so everything is reported at once
+    r = deepcopy( good ); r["bands"] = [125000.0, 30000.0]; r["age"] = 2.5
+    _, _, errors = validate_values( d, r )
+    @test sort( [e["key"] for e in errors] ) == ["age", "bands"]
     r = deepcopy( good ); r["bands"] = [125000.0, 30000.0]
     _, _, errors = validate_values( d, r )
     @test length( errors ) == 1 && errors[1]["rule"] == "increasing" && errors[1]["index"] == 1

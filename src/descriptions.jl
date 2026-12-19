@@ -271,7 +271,7 @@ function struct_items( x, prefix::String, level::Int, opts::DescribeOptions, enu
     tags = edit_tags( typeof( x ))
     fields, unsupported = supported_fields( x )
     items = MicroapiJSON[]
-    current_group = nothing   # (agroup label, group item)
+    groups = Dict{Any,MicroapiJSON}()   # agroup label => its group item
     for (f, v, s) in fields
         path = prefix * string( f )
         path in opts.hidden && continue
@@ -289,14 +289,15 @@ function struct_items( x, prefix::String, level::Int, opts::DescribeOptions, enu
         end
         agroup = haskey( tags, f ) ? get( tags[f], :agroup, nothing ) : nothing
         if isnothing( agroup )
-            current_group = nothing
             push!( items, item )
-        elseif ! isnothing( current_group ) && current_group[1] == agroup
-            push!( current_group[2]["items"], item )
+        elseif haskey( groups, agroup )
+            # a group collects all its fields, wherever they are in the struct; it sits
+            # where its first field is
+            push!( groups[agroup]["items"], item )
         else
             g = MicroapiJSON( "kind"=>"group", "group"=>keyify( agroup ),
                               "text"=>MicroapiJSON( "label"=>string( agroup )), "items"=>MicroapiJSON[item] )
-            current_group = (agroup, g)
+            groups[agroup] = g
             push!( items, g )
         end
     end
@@ -569,10 +570,10 @@ function validate_values( items, values, enums::AbstractDict; rules=Any[], prefi
     for k in keys( values )
         k in known || push!( errors, err( prefix * k, "isn't a parameter of this subsystem" ))
     end
-    if isempty( errors )
-        for r in vcat( group_rules( items ), collect( rules ))
-            check_rule!( errors, r, out, prefix )
-        end
+    # the rules too, so that every problem is reported at once: a rule skips values that
+    # are missing or of the wrong type, which are reported above
+    for r in vcat( group_rules( items ), collect( rules ))
+        check_rule!( errors, r, out, prefix )
     end
     return out, filled, errors
 end
