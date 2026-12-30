@@ -18,7 +18,7 @@ function toy_edition()
         capabilities=["changes", "named_sets"], nodes=nodes, top=["page"], named=named,
         outputs=[MicroapiJSON( "item"=>"total", "formats"=>["json"], "kind"=>"headline", "scenarios"=>"each",
                                "text"=>MicroapiJSON( "label"=>"Total" ))],
-        compose=(base, pages) -> pages, run=(id, scs, progress) -> Dict(("total", "json")=>"1") )
+        compose=(base, pages) -> pages, run=(id, scs, settings, progress) -> Dict(("total", "json")=>"1") )
 end
 
 function req( method, target, body=nothing )

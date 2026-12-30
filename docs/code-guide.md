@@ -1,7 +1,7 @@
 # A reading guide to MicroapiScotben
 
 MicroapiScotben serves ScotBen through the microapi spec, version 0.2.0
-(https://github.com/grahamstark/microapi). It's about 2,400 lines in twelve files, plus tests.
+(https://github.com/grahamstark/microapi). It's about 2,600 lines in thirteen files, plus tests.
 This guide says what each file is for, the order to read them in, and how one run travels
 through them. It ends with the parts that could be simpler.
 
@@ -31,14 +31,15 @@ Read in this order. Each file uses only the ones before it.
 | 3 | `editions.jl` | 186 | The edition registry and the structs everything shares | All of it: this is the core |
 | 4 | `routes.jl` | 292 | One handler per URL in the spec | Skim: most handlers are 5 lines |
 | 5 | `curated.jl` | 220 | `SimpleParams`, `UBIParams` and their mappings | You wrote most of it, in v1 |
-| 6 | `scotben.jl` | 399 | ScotBen's editions, composing scenarios, running | Carefully |
-| 7 | `runner.jl` | 186 | Checking run requests; the run queue | The queue is v1's pattern |
+| 6 | `scotben.jl` | 417 | ScotBen's editions, composing scenarios, running | Carefully |
+| 6a | `budget-constraints.jl` | 169 | The budget constraint edition and its household page | After `scotben.jl` |
+| 7 | `runner.jl` | 187 | Checking run requests; the run queue | The queue is v1's pattern |
 | 8 | `db.jl` | 165 | SQL for sets, runs, progress and outputs | Skim, with `db/schema.sql` beside it |
 | 9 | `server.jl` | 96 | Starting the server and the runner; logging | Skim |
-| 10 | `descriptions.jl` | 583 | Structs to descriptions, JSON to structs, validation | As needed: the biggest and most general file |
+| 10 | `descriptions.jl` | 602 | Structs to descriptions, JSON to structs, validation | As needed: the biggest and most general file |
 | 11 | `ids.jl` | 129 | Canonical JSON and content ids | Probably never: tested against the spec's vectors |
 
-The twelfth, `outputs.jl`, is just data: the 30 output items, with a line describing each
+The thirteenth, `outputs.jl`, is just data: the 30 output items, with a line describing each
 (v1's `result_description` table).
 
 ### 1. `MicroapiScotben.jl`
@@ -73,7 +74,8 @@ The whole design hangs on three structs.
   stored in the database.
 * **`MicroapiEdition`**: everything about one edition, including two functions:
   * `compose(base, pages)` builds a scenario's system object;
-  * `run(run_id, scenarios, progress)` runs the model and returns the outputs.
+  * `run(run_id, scenarios, settings, progress)` runs the model and returns the outputs.
+    `settings` holds the values of the run's settings pages, by path.
 
   These two are the only places the general code calls into ScotBen.
 
@@ -111,7 +113,9 @@ listed at the top of the file:
 
 ### 6. `scotben.jl`: ScotBen as a microapi model
 
-Start at the bottom, with `register_scotben_editions!`. It builds both editions. For each one:
+Start at the bottom, with `register_scotben_editions!`. It builds both editions, using
+`scotben_context` (what all ScotBen editions share, worked out once) and
+`scotben_system_pages` (steps 1 to 4 below). For each one:
 
 1. **Model nodes.** `add_model_nodes!` walks `DEFAULT_PARAMS` and makes a node for every
    sub-struct, recursively. A node's description comes from `describe_struct` (file 10).
@@ -141,6 +145,29 @@ The supporting pieces:
   of always the default system, and the results are keyed `(item, format)`. Base results are
   cached, as in v1.
 * **`scotben_outputs`** turns the rows in `outputs.jl` into the spec's output catalogue.
+
+### 6a. `budget-constraints.jl`: household budget constraints
+
+The edition `budget-constraint-2026a` replaces the Dash app `bcd.jl` in Visualisations.jl.
+Its system pages come from `scotben_system_pages`, as `simple-2026a`'s do. It adds a
+**settings** page, `household` (the struct `BCHousehold`): the household, the wage and the
+income measure to draw. It's a settings page because it's the same for both scenarios, and a
+run request gives it under `settings`. Its named sets are `default` (used when a request names
+none), `couple-two-children` and `lone-parent`.
+
+`bc_run` builds the household with ScotBen's `ExampleHelpers.crude_construct_hh` (the
+"built-in one" `bcd.jl`'s FIXME asked for), and draws each scenario's constraint with
+`BCCalcs.makebc`. That takes under a second per scenario once compiled, so these runs don't
+cache anything. Its three outputs are:
+
+* `budget_constraints` (json): the points of both constraints, for clients that draw their
+  own charts. The output item carries a JSON Schema of it;
+* `budget_constraint_chart` (svg): MicroVisualisations' `draw_bc`;
+* `budget_constraint_tables` (html): MicroVisualisations' table for each scenario.
+
+`enum_labels` methods give the household's enums their display labels (see `descriptions.jl`).
+The wage's help text warns that ScotBen raises wages below the minimum wage. At £10 an hour,
+`bcd.jl`'s default, the model pays £12.71, so the chart's earnings understated what was paid.
 
 ### 7. `runner.jl`: runs
 
@@ -188,8 +215,12 @@ three jobs:
 
 * **Describing:** `describe_struct` turns a struct and its `edit` tags into a description:
   * `spec_type` maps Julia types to the spec's types;
-  * `parameter_item` describes one field;
-  * `struct_items` groups consecutive fields that share the same `agroup`;
+  * `parameter_item` describes one field. The tags it reads are `label`, `help` (the field's
+    description), `min`, `max`, `unit`, `prec` and `widget` (e.g. `slider`, `radio`);
+  * `struct_items` collects the fields that share an `agroup` into one group, placed where
+    its first field is;
+  * `enum_labels(T)` gives display labels for enum `T`'s values. None by default: a model
+    adds methods for its own enums, as `budget-constraints.jl` does;
   * fields with no JSON form (e.g. `Vector{SomeStruct}`) are listed under `x-unsupported`
     and left alone.
 * **Values:** `struct_values` turns a struct into JSON values; `apply_values!` writes them
@@ -261,6 +292,7 @@ pytest --server http://localhost:8998 --model scotben --edition simple-2026a --r
 | `test/ids-tests.jl` | nothing | ids against the spec's vectors (`test/data/ids.json`); number and string formatting |
 | `test/descriptions-tests.jl` | nothing | descriptions, round trips and validation, on small test structs |
 | `test/routes-tests.jl` | `scotben_api_test` | every kind of route, on a toy edition made from the same test structs |
+| `test/bc-tests.jl` | ScotBen's data | the budget constraint edition: its household page, run requests, and a real run (about 2 minutes, mostly compiling) |
 
 `test/data/ids.json` is a copy of `conformance/vectors/ids.json` in the microapi repo. Copy
 it again when the spec's vectors change.

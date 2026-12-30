@@ -46,9 +46,10 @@ Everything the routes need to serve one edition.
   model's own system object for one scenario. `base` is `nothing` or `(id, values)` of a set
   of the base subsystem; `pages` are (path => values), in no particular
   order: pages in one scenario can't overlap (`page_problems`), so order doesn't matter.
-* `run`: `(run_id::String, scenarios, progress::Function) -> Dict`. `scenarios` are
-  NamedTuples `(system, label, key)`, `key` being a string identifying the scenario's
-  content. `progress` takes the model's progress reports. The result maps
+* `run`: `(run_id::String, scenarios, settings, progress::Function) -> Dict`. `scenarios`
+  are NamedTuples `(system, label, key)`, `key` being a string identifying the scenario's
+  content. `settings` maps each settings subsystem's path to its set's values (plain JSON,
+  validated). `progress` takes the model's progress reports. The result maps
   `(item, format)` to output data: a String, or for a bundle the path of its file.
 """
 Base.@kwdef struct MicroapiEdition

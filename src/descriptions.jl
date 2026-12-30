@@ -3,7 +3,8 @@ microapi descriptions and values, for any Julia struct.
 
 * `describe_struct` makes a subsystem description (microapi `description.json`) from a struct:
   its fields, their runtime types and values (as defaults), and any StructUtils `@tags`
-  `edit=(; label, min, max, unit, prec, agroup)` annotations, as on `SimpleParams`.
+  `edit=(; label, help, min, max, unit, prec, agroup, widget)` annotations, as on `SimpleParams`.
+  Enum values get labels from `enum_labels`, which a model extends for its own enums.
 * `struct_values` turns a struct into plain JSON data (a Dict), following the same rules.
 * `validate_values` checks submitted JSON values against a description, collecting every
   problem, fills defaults and puts the values in normal form.
@@ -91,6 +92,20 @@ end
 
 enum_name( T::Type ) = string( nameof( T ))
 enum_values( T::Type ) = [string( i ) for i in instances( T )]
+
+"""
+Display labels for the values of enum type `T`, as value => label. None by default: a model
+adds a method for each of its enums that should show something better than the value made
+readable, e.g. `enum_labels( ::Type{Tenure} ) = Dict( "council"=>"Council or housing association" )`.
+"""
+enum_labels( ::Type ) = Dict{String,String}()
+
+"""An enum type's entry in a description's `enums`."""
+function enum_json( T::Type )
+    labels = enum_labels( T )
+    MicroapiJSON( "values"=>[haskey( labels, v ) ? MicroapiJSON( "value"=>v, "text"=>MicroapiJSON( "label"=>labels[v] )) :
+                                                   MicroapiJSON( "value"=>v ) for v in enum_values( T )] )
+end
 
 function enum_value( T::Type, s::AbstractString )
     for i in instances( T )
@@ -247,11 +262,15 @@ function parameter_item( f::Symbol, v, s::NamedTuple, tag, path::String, opts::D
     end
     label = isnothing( tag ) ? humanise( f ) : string( get( tag, :label, humanise( f )))
     item["text"] = MicroapiJSON( "label"=>label )
+    if ! isnothing( tag ) && haskey( tag, :help )
+        item["text"]["description"] = string( tag.help )
+    end
     edit = MicroapiJSON()
     if ! isnothing( tag )
         haskey( tag, :min ) && (edit["min"] = tag.min)
         haskey( tag, :max ) && (edit["max"] = tag.max)
         haskey( tag, :prec ) && (edit["precision"] = tag.prec)
+        haskey( tag, :widget ) && (edit["widget"] = string( tag.widget ))
         if haskey( tag, :unit )
             unit, period = parse_unit( string( tag.unit ))
             edit["unit"] = unit
@@ -317,8 +336,7 @@ function describe_struct( x; subsystem::String, role::String="system", origin::S
         "text"=>something( text, MicroapiJSON( "label"=>humanise( last( split( subsystem, '.' ))))),
         "items"=>items )
     if ! isempty( enums )
-        d["enums"] = MicroapiJSON( n => MicroapiJSON( "values"=>[MicroapiJSON( "value"=>v ) for v in enum_values( T )])
-                                   for (n, T) in enums )
+        d["enums"] = MicroapiJSON( n => enum_json( T ) for (n, T) in enums )
     end
     rules = get( opts.rules, "", MicroapiJSON[] )
     isempty( rules ) || (d["rules"] = rules)

@@ -257,11 +257,11 @@ const BASE_RESULTS_CACHE_LOCK = ReentrantLock()
 """
 Run a pair of scenarios and build every output. `scenarios` are NamedTuples
 `(system, label, key)`; `key` identifies the scenario's content, so results for a base can be
-reused. `progress(::Progress)` is called as the run goes. Returns `(item, format) => data`.
+reused. These editions have no settings subsystems, so `settings` is empty. `progress(::Progress)` is called as the run goes. Returns `(item, format) => data`.
 Mirrors v1's `do_run`, with the base taken from the first scenario instead of always the
 default system.
 """
-function scotben_run( run_id::String, scenarios, progress::Function )
+function scotben_run( run_id::String, scenarios, settings, progress::Function )
     @argcheck length( scenarios ) == 2
     base, reform = scenarios
     settings = Settings()
@@ -347,50 +347,68 @@ function scotben_versions()
     return Dict( "code"=>"ScottishTaxBenefitModel $v", "data"=>"frs-$years" )
 end
 
-"""Build and register ScotBen's editions."""
-function register_scotben_editions!( output_rows=SCOTBEN_OUTPUT_ROWS )
+"""
+What every ScotBen edition's system pages are built from, worked out once: the template
+system, its periods and map codes, the named bases, the rules and the model text.
+"""
+function scotben_context()
     template = DEFAULT_PARAMS
-    periods = detect_periods( template )
-    bases = scotben_bases()
     rules_for( path, v ) = keep_valid_rules( get( SCOTBEN_MODEL_RULES, path, MicroapiJSON[] ), struct_values( v ), path )
+    bases = scotben_bases()
+    return (; template, periods = detect_periods( template ), bases, rules_for,
+        codes = map_codes_union( [b[3] for b in bases] ),   # e.g. council codes differ between Scotland and rUK
+        model_text = MicroapiJSON( "label"=>"ScotBen", "description"=>"A Scottish tax-benefit microsimulation model." ))
+end
+
+"""
+The system pages of a ScotBen edition: the base (`TaxBenefitSystem`), the curated page
+`curated`, and every sub-struct of the system, with each base's named set of every page.
+Returns `(nodes, top, named)`, `top` being the top-level paths in display order.
+"""
+function scotben_system_pages( ctx, edition::String, curated::String, label::String, maps_to::Dict )
+    template, periods, codes, rules_for = ctx.template, ctx.periods, ctx.codes, ctx.rules_for
+    nodes = Dict{String,SubsystemNode}()
+    top_model = add_model_nodes!( nodes, template, "", periods, rules_for, codes )
+    base_desc = describe_struct( template; subsystem=SCOTBEN_BASE,
+        text=MicroapiJSON( "label"=>"The whole tax and benefit system",
+                           "description"=>"Used as a base: choose one of its named sets, such as scotland-2026-27." ),
+        opts=DescribeOptions( periods=periods, map_codes=codes,
+            rules=Dict( p=>rules_for( p, getpath( template, p )) for p in keys( SCOTBEN_MODEL_RULES ))))
+    nodes[SCOTBEN_BASE] = SubsystemNode( SCOTBEN_BASE, "system", "model", base_desc["text"], String[], [SCOTBEN_BASE], base_desc )
+    cur_template = CURATED_DEFAULTS[curated]
+    nodes[curated] = curated_node( curated, cur_template, MicroapiJSON( "label"=>label ), maps_to,
+        keep_valid_rules( SCOTBEN_CURATED_RULES, struct_values( cur_template ), curated ))
+    # named sets: every base, and each base's version of every page
+    named = Dict{String,Vector{NamedSet}}()
+    for (name, text, sys) in ctx.bases
+        b = make_named_set( SCOTBEN, edition, nodes[SCOTBEN_BASE], name, text, struct_values( sys ))
+        push!( get!( named, SCOTBEN_BASE, NamedSet[] ), b )
+        SCOTBEN_BASE_SYSTEMS[b.id] = sys
+        for (path, node) in nodes
+            path == SCOTBEN_BASE && continue
+            values = node.origin == "curated" ?
+                struct_values( path == "SimpleParams" ? map_full_to_simple( sys ) : map_full_to_ubi( sys )) :
+                struct_values( getpath( sys, path ))
+            push!( get!( named, path, NamedSet[] ), make_named_set( SCOTBEN, edition, node, name, text, values ))
+        end
+    end
+    return nodes, vcat( [SCOTBEN_BASE, curated], top_model ), named
+end
+
+"""Build and register ScotBen's editions."""
+function register_scotben_editions!( output_rows=SCOTBEN_OUTPUT_ROWS; ctx=scotben_context() )
     outputs = scotben_outputs( output_rows )
-    codes = map_codes_union( [b[3] for b in bases] )   # e.g. council codes differ between Scotland and rUK
-    model_text = MicroapiJSON( "label"=>"ScotBen", "description"=>"A Scottish tax-benefit microsimulation model." )
     for (edition, curated, label, ed_label, maps_to) in (
             ("simple-2026a", "SimpleParams", "Basic set of ScotBen parameters", "ScotBen with a basic set of parameters, 2026", SIMPLE_MAPS_TO),
             ("basic-income-2026a", "UBIParams", "Basic income simulation", "ScotBen basic income simulation, 2026", UBI_MAPS_TO))
-        nodes = Dict{String,SubsystemNode}()
-        top_model = add_model_nodes!( nodes, template, "", periods, rules_for, codes )
-        base_desc = describe_struct( template; subsystem=SCOTBEN_BASE,
-            text=MicroapiJSON( "label"=>"The whole tax and benefit system",
-                               "description"=>"Used as a base: choose one of its named sets, such as scotland-2026-27." ),
-            opts=DescribeOptions( periods=periods, map_codes=codes,
-                rules=Dict( p=>rules_for( p, getpath( template, p )) for p in keys( SCOTBEN_MODEL_RULES ))))
-        nodes[SCOTBEN_BASE] = SubsystemNode( SCOTBEN_BASE, "system", "model", base_desc["text"], String[], [SCOTBEN_BASE], base_desc )
-        cur_template = CURATED_DEFAULTS[curated]
-        nodes[curated] = curated_node( curated, cur_template, MicroapiJSON( "label"=>label ), maps_to,
-            keep_valid_rules( SCOTBEN_CURATED_RULES, struct_values( cur_template ), curated ))
-        # named sets: every base, and each base's version of every page
-        named = Dict{String,Vector{NamedSet}}()
-        for (name, text, sys) in bases
-            b = make_named_set( SCOTBEN, edition, nodes[SCOTBEN_BASE], name, text, struct_values( sys ))
-            push!( get!( named, SCOTBEN_BASE, NamedSet[] ), b )
-            SCOTBEN_BASE_SYSTEMS[b.id] = sys
-            for (path, node) in nodes
-                path == SCOTBEN_BASE && continue
-                values = node.origin == "curated" ?
-                    struct_values( path == "SimpleParams" ? map_full_to_simple( sys ) : map_full_to_ubi( sys )) :
-                    struct_values( getpath( sys, path ))
-                push!( get!( named, path, NamedSet[] ), make_named_set( SCOTBEN, edition, node, name, text, values ))
-            end
-        end
+        nodes, top, named = scotben_system_pages( ctx, edition, curated, label, maps_to )
         ed = MicroapiEdition(
-            model = SCOTBEN, edition = edition, model_text = model_text,
+            model = SCOTBEN, edition = edition, model_text = ctx.model_text,
             text = MicroapiJSON( "label"=>ed_label ),
             versions = scotben_versions(),
             min_scenarios = 2, max_scenarios = 2, base_required = true, base_subsystem = SCOTBEN_BASE,
             capabilities = ["progress", "bundle", "changes", "named_sets"],
-            nodes = nodes, top = vcat( [SCOTBEN_BASE, curated], top_model ), named = named,
+            nodes = nodes, top = top, named = named,
             outputs = outputs,
             compose = (base, pages) -> scotben_compose( base, pages, nodes ),
             run = scotben_run )

@@ -13,6 +13,10 @@ Clients can:
 * run a base and a reform, follow the run's progress, and fetch its tables, charts and a zip
   bundle of everything.
 
+Three editions: `simple-2026a` and `basic-income-2026a` run the whole model over the survey
+data; `budget-constraint-2026a` draws one household's budget constraints under a base and a
+reform, with the household as a settings page.
+
 ## Getting started
 
 ```sh

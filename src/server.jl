@@ -55,7 +55,11 @@ function start_logging( postfix::Union{String,Nothing} )
 end
 
 """Build and register the editions. Both the server and the runner do this first."""
-initialise!() = register_scotben_editions!()
+function initialise!()
+    ctx = scotben_context()
+    register_scotben_editions!( ; ctx )
+    register_bc_edition!( ; ctx )
+end
 
 """
 Start the server. `revise=:eager` (with Revise loaded) reloads changed routes, for

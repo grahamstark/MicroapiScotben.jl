@@ -21,3 +21,4 @@ DB_NAME[] = "scotben_api_test"
 include( "ids-tests.jl" )
 include( "descriptions-tests.jl" )
 include( "routes-tests.jl" )
+include( "bc-tests.jl" )
