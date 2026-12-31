@@ -54,8 +54,13 @@ const BC_NAMED_HOUSEHOLDS = [
 """ScotBen's `Household` for a `BCHousehold`."""
 function bc_household( h::BCHousehold )
     tenure = Dict( owner_occupier=>"owner", private_renter=>"private", council_renter=>"council" )[h.tenure]
-    return ExampleHelpers.crude_construct_hh( tenure, h.bedrooms, h.housing_costs,
-        h.adults == couple ? "couple" : "single", h.children_under_5, h.children_5_plus )
+    return ExampleHelpers.crude_construct_hh( 
+        tenure, 
+        h.bedrooms, 
+        h.housing_costs,
+        h.adults == couple ? "couple" : "single", 
+        h.children_under_5, 
+        h.children_5_plus )
 end
 
 # makebc's marginal rate when the constraint jumps: an absolute value of at least this
